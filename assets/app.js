@@ -368,12 +368,13 @@
 
   function renderMeta() {
     var parts = [];
-    parts.push(plural(state.contacts.length, "contact") + ", " + plural(state.todos.length, "recruiting todo") + ", " + plural(state.other.length, "other todo"));
+    var active = state.contacts.filter(function (c) { return c.stage !== "closed"; }).length;
+    parts.push(plural(active, "active person").replace("persons", "people"));
     var openQuestions = state.questions.filter(function (q) { return questionState(q) === "open"; }).length;
     if (openQuestions) parts.push(plural(openQuestions, "question") + " waiting");
-    if (state.contactsUpdated) parts.push("contacts updated " + state.contactsUpdated);
-    if (state.todosUpdated) parts.push("todos updated " + state.todosUpdated);
-    parts.push(state.live ? "live from GitHub" : "published copy");
+    var updated = [state.contactsUpdated, state.todosUpdated, state.otherUpdated].filter(Boolean).sort().pop();
+    if (updated) parts.push("updated " + formatDate(updated));
+    parts.push(state.live ? "live" : "published copy");
     el.meta.textContent = parts.join(" · ");
   }
 
@@ -442,7 +443,7 @@
       '<div class="todo-main">' +
       '<div class="todo-title">' + escapeHtml(t.title) + sampleTag(t) + "</div>" +
       '<div class="todo-meta">' + bits.join('<span class="sep">|</span>') + "</div>" +
-      (t.notes ? '<div class="todo-notes">' + escapeHtml(t.notes) + "</div>" : "") +
+      (t.notes ? '<div class="todo-notes" title="Click to show all">' + escapeHtml(t.notes) + "</div>" : "") +
       later +
       "</div>" +
       '<div class="todo-actions">' + action + "</div>" +
@@ -605,7 +606,7 @@
       html += '<pre class="details-text">' + escapeHtml(c.draft_reply) + "</pre>" +
         '<div class="details-note">Nothing is sent from here. Copy it, paste it into Gmail, adjust, send.</div>';
     } else {
-      html += '<div class="details-note">No draft yet. Ask for one below and the agent writes it on its next run.</div>';
+      html += '<div class="details-note">No draft yet.</div>';
     }
     if (req) {
       html += '<div class="request-state" data-id="' + escapeHtml(c.id) + '">' +
@@ -618,12 +619,13 @@
       var chips = REWRITE_CHIPS.map(function (text) {
         return '<button type="button" class="chip" data-action="rewrite-chip" data-text="' + escapeHtml(text) + '">' + escapeHtml(text.replace(/\.$/, "")) + "</button>";
       }).join("");
-      html += '<form class="note-form rewrite-form" data-form="rewrite" data-id="' + escapeHtml(c.id) + '">' +
-        '<div class="rewrite-label">' + (c.draft_reply ? "Not right? Tell the agent what to change." : "What should the reply do?") + "</div>" +
+      html += '<details class="rewrite"><summary>' + (c.draft_reply ? "Request a rewrite" : "Request a draft") + "</summary>" +
+        '<form class="note-form rewrite-form" data-form="rewrite" data-id="' + escapeHtml(c.id) + '">' +
+        '<div class="rewrite-label">' + (c.draft_reply ? "Tell the agent what to change." : "What should the reply do?") + "</div>" +
         '<div class="chips">' + chips + "</div>" +
         '<textarea name="instructions" rows="3" maxlength="2000" placeholder="Anything the thread does not say: what you want from this person, what you already agreed on a call, the tone, what to leave out. The agent reads the whole email thread plus this."></textarea>' +
         '<button type="submit" class="btn btn-small">' + (c.draft_reply ? "Request rewrite" : "Request a draft") + "</button>" +
-        "</form>";
+        "</form></details>";
     }
     return html + "</div>";
   }
@@ -659,18 +661,18 @@
       : '<button type="button" class="btn btn-small btn-quiet" data-action="close-contact" data-id="' + escapeHtml(c.id) + '" title="Mark this person closed; only you can do that">Close</button>';
     return (
       "<tr" + (isSample(c) ? ' class="sample"' : "") + ' data-id="' + escapeHtml(c.id) + '">' +
-      '<td><div class="primary">' + escapeHtml(c.name) + sampleTag(c) + "</div>" +
-      (c.email ? '<div class="secondary">' + escapeHtml(c.email) + "</div>" : "") + "</td>" +
-      '<td><div class="primary">' + escapeHtml(c.company) + "</div>" +
-      (c.role ? '<div class="secondary">' + escapeHtml(c.role) + "</div>" : "") + "</td>" +
+      '<td><div class="primary" title="' + escapeHtml(c.name) + '">' + escapeHtml(c.name) + sampleTag(c) + "</div>" +
+      (c.email ? '<div class="secondary" title="' + escapeHtml(c.email) + '">' + escapeHtml(c.email) + "</div>" : "") + "</td>" +
+      '<td><div class="primary" title="' + escapeHtml(c.company) + '">' + escapeHtml(c.company) + "</div>" +
+      (c.role ? '<div class="secondary" title="' + escapeHtml(c.role) + '">' + escapeHtml(c.role) + "</div>" : "") + "</td>" +
       '<td><span class="pill stage-' + escapeHtml(c.stage) + '">' + escapeHtml(STAGE_LABELS[c.stage] || c.stage) + "</span></td>" +
       '<td><div class="primary">' + escapeHtml(sinceText) + "</div>" +
       (c.last_touch ? '<div class="secondary">' + escapeHtml(formatDate(c.last_touch) + by) + "</div>" : "") + "</td>" +
-      '<td><div class="primary">' + (c.next_action ? escapeHtml(c.next_action) : '<span class="muted">none</span>') + "</div>" +
+      '<td><div class="primary"' + (c.next_action ? ' title="' + escapeHtml(c.next_action) + '"' : "") + ">" + (c.next_action ? escapeHtml(c.next_action) : '<span class="muted">No next action</span>') + "</div>" +
       (isSnoozed(c)
         ? '<div class="secondary due later">respond on ' + escapeHtml(formatDate(c.respond_on)) + "</div>"
         : (nextDate ? '<div class="secondary due ' + nextDate.cls + '">' + escapeHtml(nextDate.text) + "</div>" : "")) + "</td>" +
-      '<td class="thread-cell"><div class="row-actions">' + (c.thread_url ? link(c.thread_url, "Open") : '<span class="muted">none</span>') + detailsButton + stageButton + "</div></td>" +
+      '<td class="thread-cell"><div class="row-actions">' + (c.thread_url ? link(c.thread_url, "Open") : "") + detailsButton + stageButton + "</div></td>" +
       "</tr>" +
       (expanded ? detailsHtml(c) : "")
     );
@@ -1553,6 +1555,10 @@
     el.githubCancel.addEventListener("click", function () { pendingAction = null; closeGithubDialog(); });
     el.githubDisconnect.addEventListener("click", onGithubDisconnect);
     document.addEventListener("click", onAddControls);
+    document.addEventListener("click", function (event) {
+      var notes = event.target.closest ? event.target.closest(".todo-notes") : null;
+      if (notes) notes.classList.toggle("open");
+    });
     el.addTodoForm.addEventListener("submit", onAddSubmit);
     el.addOtherForm.addEventListener("submit", onAddSubmit);
     var tiles = document.querySelectorAll(".tile[data-tile]");

@@ -9,7 +9,7 @@
   <meta name="tracker-repo" content="lakshmi98j-max/recriting-tracker-2">
   <meta name="tracker-branch" content="main">
   <title>Recruiting Tracker</title>
-  <link rel="stylesheet" href="assets/style.css?v=202611171800">
+  <link rel="stylesheet" href="assets/style.css?v=202612231200">
 </head>
 <body>
   <header class="topbar">
@@ -138,7 +138,7 @@
               <th scope="col">Stage</th>
               <th scope="col">Last touch</th>
               <th scope="col">Next action</th>
-              <th scope="col">Thread</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody id="people-body"></tbody>
@@ -252,7 +252,7 @@
   </main>
 
   <footer class="wrap foot">
-    <p>Data lives in <code>data/contacts.json</code>, <code>data/todos.json</code> and <code>data/other_todos.json</code>. Edit them through the agent, run <code>scripts/validate.py</code>, commit, push. No servers, no cost.</p>
+    <p>Every change here is a commit to the private data repo.</p>
   </footer>
 
   <dialog id="github-dialog" class="dialog" aria-labelledby="github-dialog-title">
@@ -281,6 +281,6 @@
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="assets/app.js?v=202611171800"></script>
+  <script src="assets/app.js?v=202612231200"></script>
 </body>
 </html>
