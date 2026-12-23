@@ -12,7 +12,7 @@
   var TODOS_URL = "data/todos.json";
   var OTHER_URL = "data/other_todos.json";
   var QUESTIONS_URL = "data/questions.json";
-  var TABS = ["recruiting", "other", "ask"];
+  var TABS = ["companies", "people", "todos", "other", "ask"];
   var ANSWER_LABELS = { track: "Track as recruiting", skip: "Not recruiting", other_todo: "Make it an Other todo" };
   var QUESTION_KIND_LABELS = { recruiting_or_not: "Is this recruiting mail?", closed_owner_wrote: "You wrote to someone you closed", other: "Question" };
 
@@ -70,12 +70,14 @@
     contactsUpdated: null,
     todosUpdated: null,
     otherUpdated: null,
-    tab: "recruiting",
+    tab: "companies",
+    companyFilter: "active",
+    companyOpen: {},
+    selected: null,
     peopleGroup: null,
     peopleStage: null,
     showLinked: false,
     live: false,
-    expanded: {},
     laterOpen: {}
   };
 
@@ -378,15 +380,10 @@
     el.meta.textContent = parts.join(" · ");
   }
 
-  function renderTiles() {
-    var open = state.todos.filter(function (t) { return t.status === "open"; });
-    var high = open.filter(function (t) { return t.priority === "high"; });
-    var followUps = state.contacts.filter(function (c) { return c.stage === "follow_up_needed" && !isSnoozed(c); });
-    var awaiting = state.contacts.filter(isAwaitingMyReply);
-    byId("tile-open").textContent = open.length;
-    byId("tile-high").textContent = high.length;
-    byId("tile-follow").textContent = followUps.length;
-    byId("tile-awaiting").textContent = awaiting.length;
+  function renderCounts() {
+    var mine = state.todos.filter(function (t) { return t.status === "open" && !isLinkedAgentTodo(t); });
+    el.todosOpenCount.textContent = mine.length;
+    el.todosOpenCount.hidden = mine.length === 0;
   }
 
   function todoSort(a, b) {
@@ -472,7 +469,7 @@
     el.todoShowLinked.checked = state.showLinked;
     el.todoCount.textContent = rows.length + " of " + state.todos.length;
     el.todoHiddenNote.hidden = hidden === 0;
-    el.todoHiddenNote.textContent = plural(hidden, "todo") + " linked to people " + (hidden === 1 ? "is" : "are") + " hidden. They show as next actions in People. Switch on Show all to see them here.";
+    el.todoHiddenNote.textContent = plural(hidden, "todo") + " linked to people " + (hidden === 1 ? "is" : "are") + " hidden. Each one shows as that person's next action. Switch on Show all to see them here.";
     el.todoList.innerHTML = rows.map(function (t) { return todoHtml(t, KINDS.recruiting); }).join("");
     el.todoEmpty.hidden = rows.length > 0;
   }
@@ -546,10 +543,6 @@
     if (la && !lb) return -1;
     if (!la && lb) return 1;
     return String(a.name || "").localeCompare(String(b.name || ""));
-  }
-
-  function hasDetails(c) {
-    return true; // every row has the plan and notes panel
   }
 
   function planHtml(c) {
@@ -630,54 +623,190 @@
     return html + "</div>";
   }
 
-  function detailsHtml(c) {
-    var blocks = [];
+  function initials(name) {
+    return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join("") || "?";
+  }
+
+  function touchText(c) {
+    var since = daysSince(c.last_touch);
+    if (since === null) return "No contact yet";
+    var when = since === 0 ? "today" : since === 1 ? "yesterday" : since < 0 ? "in " + plural(-since, "day") : plural(since, "day") + " ago";
+    return when + (c.last_touch_by ? " by " + c.last_touch_by : "");
+  }
+
+  function matchesSearch(c, q) {
+    if (!q) return true;
+    var hay = [c.name, c.email, c.company, c.role, c.next_action, c.notes, c.source, STAGE_LABELS[c.stage]].join(" ").toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }
+
+  // The side panel for one person: who they are, what is next, the last
+  // message, the draft and the owner's own plan and notes.
+  function drawerHtml(c) {
+    var who = [c.company, c.role].filter(Boolean).join(" \u00b7 ");
+    var nextDate = c.next_action_date ? relativeDue(c.next_action_date, "date") : null;
+    var stageButton = c.stage === "closed"
+      ? '<button type="button" class="btn btn-small" data-action="reopen-contact" data-id="' + escapeHtml(c.id) + '">Reopen</button>'
+      : '<button type="button" class="btn btn-small btn-quiet btn-muted" data-action="close-contact" data-id="' + escapeHtml(c.id) + '" title="Mark this person closed; only you can do that">Close person</button>';
+    var html = '<div class="drawer-head">' +
+      '<span class="av av-large">' + escapeHtml(initials(c.name)) + "</span>" +
+      '<div class="drawer-who"><h2 title="' + escapeHtml(c.name) + '">' + escapeHtml(c.name) + sampleTag(c) + "</h2>" +
+      (who ? '<div class="secondary" title="' + escapeHtml(who) + '">' + escapeHtml(who) + "</div>" : "") + "</div>" +
+      '<button type="button" class="drawer-close" data-action="close-drawer" aria-label="Close panel" title="Close">\u00d7</button>' +
+      "</div>" +
+      '<div class="drawer-meta"><span class="pill stage-' + escapeHtml(c.stage) + '">' + escapeHtml(STAGE_LABELS[c.stage] || c.stage) + "</span>" +
+      "<span>" + escapeHtml(touchText(c)) + "</span>" +
+      (c.email ? '<a class="link" href="mailto:' + escapeHtml(c.email) + '">' + escapeHtml(c.email) + "</a>" : "") + "</div>" +
+      '<div class="drawer-actions">' + (c.thread_url ? '<a class="btn btn-small" href="' + escapeHtml(c.thread_url) + '" target="_blank" rel="noopener">Open thread</a>' : "") + stageButton + "</div>";
+    html += '<div class="details-block details-next"><div class="details-title">Next</div>' +
+      '<div class="next-text">' + (c.next_action ? escapeHtml(c.next_action) : '<span class="muted">No next action</span>') + "</div>" +
+      (isSnoozed(c)
+        ? '<div class="secondary due later">respond on ' + escapeHtml(formatDate(c.respond_on)) + "</div>"
+        : (nextDate ? '<div class="secondary due ' + nextDate.cls + '">' + escapeHtml(nextDate.text) + "</div>" : "")) + "</div>";
     if (c.last_message && c.last_message.excerpt) {
       var lm = c.last_message;
-      var who = lm.from === "me" ? "from me" : "from " + (lm.sender || "them");
-      blocks.push(
-        '<div class="details-block">' +
-        '<div class="details-title">Last message, ' + escapeHtml(formatDate(lm.date)) + ", " + escapeHtml(who) + "</div>" +
-        '<pre class="details-text">' + escapeHtml(lm.excerpt) + "</pre>" +
-        "</div>"
-      );
+      var from = lm.from === "me" ? "from me" : "from " + (lm.sender || "them");
+      html += '<div class="details-block">' +
+        '<div class="details-title">Last message, ' + escapeHtml(formatDate(lm.date)) + ", " + escapeHtml(from) + "</div>" +
+        '<pre class="details-text">' + escapeHtml(lm.excerpt) + "</pre></div>";
     }
-    blocks.push(draftHtml(c));
-    blocks.push(planHtml(c));
-    var head = c.email
-      ? '<div class="details-head"><a class="link" href="mailto:' + escapeHtml(c.email) + '">' + escapeHtml(c.email) + "</a>" +
-        (c.last_touch ? " \u00b7 last touch " + escapeHtml(formatDate(c.last_touch)) : "") + "</div>"
-      : "";
-    return '<tr class="details-row"><td colspan="4"><div class="details-wrap">' + head + '<div class="details">' + blocks.join("") + "</div></div></td></tr>";
+    return html + draftHtml(c) + planHtml(c);
+  }
+
+  function renderDrawer() {
+    var c = state.selected ? state.contactsById[state.selected] : null;
+    if (!c) state.selected = null;
+    el.drawer.hidden = !c;
+    document.body.classList.toggle("drawer-open", !!c);
+    if (c) el.drawerPanel.innerHTML = drawerHtml(c);
+  }
+
+  function openPerson(id) {
+    state.selected = id;
+    renderDrawer();
+    el.drawerPanel.scrollTop = 0;
+  }
+
+  function closeDrawer() {
+    state.selected = null;
+    renderDrawer();
+  }
+
+  // ------------------------------------------------------------------
+  // Companies: the main view. One card per company, its people inside.
+  // ------------------------------------------------------------------
+
+  var COMPANY_FILTERS = {
+    active: function (c) { return c.stage !== "closed"; },
+    reply: function (c) { return isAwaitingMyReply(c); },
+    follow: function (c) { return c.stage === "follow_up_needed" && !isSnoozed(c); },
+    calls: function (c) { return c.stage === "call_scheduled"; },
+    closed: function (c) { return c.stage === "closed"; }
+  };
+  var COMPANY_PREVIEW = 4;
+
+  // Within a company: who needs me first, then calls, follow-ups, the rest.
+  function personRank(c) {
+    if (isAwaitingMyReply(c)) return 0;
+    if (c.stage === "call_scheduled") return 1;
+    if (c.stage === "follow_up_needed") return 2;
+    if (c.stage === "emailed") return 3;
+    return 4;
+  }
+
+  function companyPersonHtml(c) {
+    var line = c.next_action || STAGE_LABELS[c.stage] || c.stage;
+    return '<button type="button" class="co-person" data-action="open-person" data-id="' + escapeHtml(c.id) + '">' +
+      '<span class="sdot stage-' + escapeHtml(c.stage) + '" title="' + escapeHtml(STAGE_LABELS[c.stage] || c.stage) + '"></span>' +
+      '<span class="co-main">' +
+      '<span class="co-line"><span class="co-name">' + escapeHtml(c.name) + sampleTag(c) + "</span>" +
+      '<span class="co-ago">' + escapeHtml(touchText(c).replace(/ by (me|them)$/, "")) + "</span></span>" +
+      '<span class="co-next">' + escapeHtml(line) + "</span>" +
+      "</span></button>";
+  }
+
+  function renderCompanies() {
+    var filter = COMPANY_FILTERS[state.companyFilter] ? state.companyFilter : "active";
+    var q = el.peopleSearch.value.trim().toLowerCase();
+    el.companyFilters.forEach(function (button) {
+      var name = button.getAttribute("data-filter");
+      button.setAttribute("aria-selected", String(name === filter));
+      var count = button.querySelector(".seg-count");
+      if (count) count.textContent = state.contacts.filter(COMPANY_FILTERS[name]).length;
+    });
+    var groups = {};
+    var order = [];
+    state.contacts.forEach(function (c) {
+      if (!COMPANY_FILTERS[filter](c) || !matchesSearch(c, q)) return;
+      var name = c.company || "No company";
+      if (!groups[name]) { groups[name] = []; order.push(name); }
+      groups[name].push(c);
+    });
+    function score(list) {
+      var replies = 0, calls = 0, follows = 0;
+      list.forEach(function (c) {
+        if (isAwaitingMyReply(c)) replies++;
+        else if (c.stage === "call_scheduled") calls++;
+        else if (c.stage === "follow_up_needed") follows++;
+      });
+      return replies * 10000 + calls * 100 + follows;
+    }
+    order.sort(function (a, b) {
+      return score(groups[b]) - score(groups[a]) || groups[b].length - groups[a].length || a.localeCompare(b);
+    });
+    el.companies.innerHTML = order.map(function (name) {
+      var list = groups[name].slice().sort(function (a, b) { return personRank(a) - personRank(b) || oldestTouchFirst(a, b); });
+      var replies = list.filter(isAwaitingMyReply).length;
+      var open = !!state.companyOpen[name] || !!q;
+      var shown = open ? list : list.slice(0, COMPANY_PREVIEW);
+      var more = list.length - shown.length;
+      return '<section class="co" data-company="' + escapeHtml(name) + '">' +
+        '<header class="co-head"><span class="logo" aria-hidden="true">' + escapeHtml(name.charAt(0).toUpperCase()) + "</span>" +
+        '<div class="co-title"><h3 title="' + escapeHtml(name) + '">' + escapeHtml(name) + "</h3>" +
+        '<div class="co-sub">' + escapeHtml(plural(list.length, "person").replace("persons", "people")) +
+        (replies ? ' \u00b7 <span class="co-reply">' + replies + " to reply</span>" : "") + "</div></div></header>" +
+        shown.map(companyPersonHtml).join("") +
+        (more > 0 ? '<button type="button" class="co-more" data-action="company-more" data-company="' + escapeHtml(name) + '">' + more + " more</button>" : "") +
+        (open && !q && list.length > COMPANY_PREVIEW ? '<button type="button" class="co-more" data-action="company-less" data-company="' + escapeHtml(name) + '">Show fewer</button>' : "") +
+        "</section>";
+    }).join("");
+    el.companiesEmpty.hidden = order.length > 0;
+  }
+
+  function onCompaniesClick(event) {
+    var button = event.target.closest ? event.target.closest("button[data-action]") : null;
+    if (!button) return;
+    var action = button.getAttribute("data-action");
+    if (action === "open-person") {
+      openPerson(button.getAttribute("data-id"));
+    } else if (action === "company-more" || action === "company-less") {
+      var name = button.getAttribute("data-company");
+      if (action === "company-more") state.companyOpen[name] = true;
+      else delete state.companyOpen[name];
+      renderCompanies();
+    }
   }
 
   function personHtml(c) {
-    var since = daysSince(c.last_touch);
-    var sinceText = since === null ? "never" : since === 0 ? "today" : since < 0 ? "in " + plural(-since, "day") : plural(since, "day") + " ago";
-    var by = c.last_touch_by ? " by " + c.last_touch_by : "";
     var nextDate = c.next_action_date ? relativeDue(c.next_action_date, "date") : null;
-    var expanded = !!state.expanded[c.id];
-    var detailsButton = hasDetails(c)
-      ? '<button type="button" class="btn btn-small btn-quiet details-toggle" data-action="toggle-details" data-id="' + escapeHtml(c.id) + '" aria-expanded="' + expanded + '">' + (expanded ? "Hide" : "Details") + (c.draft_request && !expanded ? '<span class="draft-dot request-dot" title="Rewrite requested"></span>' : (c.draft_reply && !expanded ? '<span class="draft-dot" title="Draft reply ready"></span>' : "")) + "</button>"
-      : "";
+    var detailsButton = '<button type="button" class="btn btn-small btn-quiet details-toggle" data-action="open-person" data-id="' + escapeHtml(c.id) + '">Details' +
+      (c.draft_request ? '<span class="draft-dot request-dot" title="Rewrite requested"></span>' : (c.draft_reply ? '<span class="draft-dot" title="Draft reply ready"></span>' : "")) + "</button>";
     var stageButton = c.stage === "closed"
       ? '<button type="button" class="btn btn-small btn-quiet" data-action="reopen-contact" data-id="' + escapeHtml(c.id) + '">Reopen</button>'
       : '<button type="button" class="btn btn-small btn-quiet" data-action="close-contact" data-id="' + escapeHtml(c.id) + '" title="Mark this person closed; only you can do that">Close</button>';
     var who = [c.company, c.role].filter(Boolean).join(" \u00b7 ");
-    var touch = since === null ? "No contact yet" : sinceText + by;
     return (
       "<tr" + (isSample(c) ? ' class="sample"' : "") + ' data-id="' + escapeHtml(c.id) + '">' +
       '<td><div class="primary" title="' + escapeHtml(c.name + (c.email ? " <" + c.email + ">" : "")) + '">' + escapeHtml(c.name) + sampleTag(c) + "</div>" +
       (who ? '<div class="secondary" title="' + escapeHtml(who) + '">' + escapeHtml(who) + "</div>" : "") + "</td>" +
       '<td><span class="pill stage-' + escapeHtml(c.stage) + '">' + escapeHtml(STAGE_LABELS[c.stage] || c.stage) + "</span>" +
-      '<div class="secondary">' + escapeHtml(touch) + "</div></td>" +
+      '<div class="secondary">' + escapeHtml(touchText(c)) + "</div></td>" +
       '<td><div class="primary"' + (c.next_action ? ' title="' + escapeHtml(c.next_action) + '"' : "") + ">" + (c.next_action ? escapeHtml(c.next_action) : '<span class="muted">No next action</span>') + "</div>" +
       (isSnoozed(c)
         ? '<div class="secondary due later">respond on ' + escapeHtml(formatDate(c.respond_on)) + "</div>"
         : (nextDate ? '<div class="secondary due ' + nextDate.cls + '">' + escapeHtml(nextDate.text) + "</div>" : "")) + "</td>" +
       '<td class="thread-cell"><div class="row-actions">' + (c.thread_url ? link(c.thread_url, "Open") : "") + detailsButton + stageButton + "</div></td>" +
-      "</tr>" +
-      (expanded ? detailsHtml(c) : "")
+      "</tr>"
     );
   }
 
@@ -703,12 +832,7 @@
     var rows = state.contacts.filter(function (c) {
       if (group !== "all" && groupOf(c) !== group) return false;
       if (stageFilter && c.stage !== stageFilter) return false;
-      if (q) {
-        var hay = [c.name, c.email, c.company, c.role, c.next_action, c.notes, c.source, STAGE_LABELS[c.stage]]
-          .join(" ").toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
+      return matchesSearch(c, q);
     }).sort(groupSort(group));
     el.peopleCount.textContent = rows.length + " of " + state.contacts.length;
     el.peopleBody.innerHTML = rows.map(personHtml).join("");
@@ -729,13 +853,15 @@
 
   function render() {
     renderMeta();
-    renderTiles();
+    renderCounts();
+    renderCompanies();
     renderTodos();
     renderTodoContactOptions();
     renderOtherCategoryOptions();
     renderOther();
     renderAsk();
     renderPeople();
+    renderDrawer();
   }
 
   // ------------------------------------------------------------------
@@ -822,17 +948,15 @@
   // ------------------------------------------------------------------
 
   function setTab(name, pushHash) {
-    if (TABS.indexOf(name) === -1) name = "recruiting";
+    if (TABS.indexOf(name) === -1) name = "companies";
     state.tab = name;
     el.tabs.forEach(function (tab) {
       var active = tab.getAttribute("data-tab") === name;
       tab.setAttribute("aria-selected", String(active));
     });
-    el.viewRecruiting.hidden = name !== "recruiting";
-    el.viewOther.hidden = name !== "other";
-    el.viewAsk.hidden = name !== "ask";
+    TABS.forEach(function (tab) { el.views[tab].hidden = tab !== name; });
     if (pushHash !== false) {
-      var hash = name === "recruiting" ? "" : "#" + name;
+      var hash = name === "companies" ? "" : "#" + name;
       if (window.location.hash !== hash) {
         try { history.replaceState(null, "", window.location.pathname + window.location.search + hash); } catch (e) { /* ignore */ }
       }
@@ -841,7 +965,7 @@
 
   function tabFromHash() {
     var name = window.location.hash.replace(/^#/, "");
-    return TABS.indexOf(name) === -1 ? "recruiting" : name;
+    return TABS.indexOf(name) === -1 ? "companies" : name;
   }
 
   // ------------------------------------------------------------------
@@ -870,10 +994,12 @@
   function renderGithubState() {
     if (github.token) {
       el.githubState.textContent = "Connected to " + github.repo;
-      el.githubConnect.textContent = "GitHub settings";
+      el.githubConnect.textContent = "Settings";
+      el.githubConnect.classList.remove("btn-primary");
     } else {
       el.githubState.textContent = "Read only";
       el.githubConnect.textContent = "Connect GitHub";
+      el.githubConnect.classList.add("btn-primary");
     }
   }
 
@@ -1334,31 +1460,12 @@
 
   function onTileClick(event) {
     var tile = event.currentTarget.getAttribute("data-tile");
-    if (tile.indexOf("other-") === 0) {
-      el.otherStatus.value = "open";
-      el.otherPriority.value = tile === "other-high" ? "high" : "all";
-      state.otherFilter = tile === "other-overdue" ? "overdue" : tile === "other-week" ? "week" : null;
-      renderOther();
-      byId("other-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
-    if (tile === "open") {
-      el.todoStatus.value = "open";
-      el.todoPriority.value = "all";
-      setShowLinked(true);
-      byId("todos-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-    } else if (tile === "high") {
-      el.todoStatus.value = "open";
-      el.todoPriority.value = "high";
-      setShowLinked(true);
-      byId("todos-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-    } else if (tile === "follow") {
-      setPeopleGroup("all", "follow_up_needed");
-      byId("people-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-    } else if (tile === "awaiting") {
-      setPeopleGroup("needs_reply", null);
-      byId("people-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    if (tile.indexOf("other-") !== 0) return;
+    el.otherStatus.value = "open";
+    el.otherPriority.value = tile === "other-high" ? "high" : "all";
+    state.otherFilter = tile === "other-overdue" ? "overdue" : tile === "other-week" ? "week" : null;
+    renderOther();
+    byId("other-panel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function kindOfList(list) {
@@ -1430,10 +1537,10 @@
       var text = button.getAttribute("data-text") || "";
       area.value = (area.value.trim() ? area.value.replace(/\s+$/, "") + " " : "") + text;
       area.focus();
-    } else if (action === "toggle-details") {
-      if (state.expanded[id]) delete state.expanded[id];
-      else state.expanded[id] = true;
-      renderPeople();
+    } else if (action === "open-person") {
+      openPerson(id);
+    } else if (action === "close-drawer") {
+      closeDrawer();
     } else if (action === "copy-draft") {
       var contact = state.contactsById[id];
       if (!contact || !contact.draft_reply) return;
@@ -1537,7 +1644,25 @@
       seg.addEventListener("click", function () { setPeopleGroup(seg.getAttribute("data-group"), null); });
     });
     el.peopleStageChip.addEventListener("click", function () { setPeopleGroup(state.peopleGroup, null); });
-    el.peopleSearch.addEventListener("input", renderPeople);
+    el.peopleSearch.addEventListener("input", function () {
+      // The search box is shared: it filters people wherever they are listed.
+      if (state.tab !== "companies" && state.tab !== "people") setTab("companies");
+      renderCompanies();
+      renderPeople();
+    });
+    el.companyFilters.forEach(function (button) {
+      button.addEventListener("click", function () {
+        state.companyFilter = button.getAttribute("data-filter");
+        renderCompanies();
+      });
+    });
+    el.companies.addEventListener("click", onCompaniesClick);
+    el.drawerPanel.addEventListener("click", onPeopleClick);
+    el.drawerPanel.addEventListener("submit", onPeopleSubmit);
+    el.drawerBackdrop.addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && state.selected && !el.githubDialog.open) closeDrawer();
+    });
     el.todoList.addEventListener("click", onTodoListClick);
     el.todoList.addEventListener("submit", onTodoListSubmit);
     el.otherList.addEventListener("click", onTodoListClick);
@@ -1612,9 +1737,15 @@
     el.otherPriority = byId("other-priority");
     el.otherCategory = byId("other-category");
     el.otherOpenCount = byId("other-open-count");
-    el.viewRecruiting = byId("view-recruiting");
-    el.viewOther = byId("view-other");
-    el.viewAsk = byId("view-ask");
+    el.views = {};
+    TABS.forEach(function (tab) { el.views[tab] = byId("view-" + tab); });
+    el.todosOpenCount = byId("todos-open-count");
+    el.companies = byId("companies");
+    el.companiesEmpty = byId("companies-empty");
+    el.companyFilters = Array.prototype.slice.call(document.querySelectorAll("#company-filters [data-filter]"));
+    el.drawer = byId("drawer");
+    el.drawerPanel = byId("drawer-panel");
+    el.drawerBackdrop = byId("drawer-backdrop");
     el.askList = byId("ask-list");
     el.askEmpty = byId("ask-empty");
     el.askMissing = byId("ask-missing");

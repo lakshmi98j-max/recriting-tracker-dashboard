@@ -9,18 +9,22 @@
   <meta name="tracker-repo" content="lakshmi98j-max/recriting-tracker-2">
   <meta name="tracker-branch" content="main">
   <title>Recruiting Tracker</title>
-  <link rel="stylesheet" href="assets/style.css?v=202612231800">
+  <link rel="stylesheet" href="assets/style.css?v=202612240900">
 </head>
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
-      <div>
-        <h1>Recruiting Tracker</h1>
-        <p class="meta" id="meta">Loading data...</p>
-      </div>
+      <h1>Recruiting</h1>
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button class="tab" type="button" role="tab" id="tab-companies" data-tab="companies" aria-selected="true" aria-controls="view-companies">Companies</button>
+        <button class="tab" type="button" role="tab" id="tab-people" data-tab="people" aria-selected="false" aria-controls="view-people">People</button>
+        <button class="tab" type="button" role="tab" id="tab-todos" data-tab="todos" aria-selected="false" aria-controls="view-todos">Todos <span class="tab-count" id="todos-open-count" hidden></span></button>
+        <button class="tab" type="button" role="tab" id="tab-other" data-tab="other" aria-selected="false" aria-controls="view-other">Other todos <span class="tab-count" id="other-open-count" hidden></span></button>
+        <button class="tab" type="button" role="tab" id="tab-ask" data-tab="ask" aria-selected="false" aria-controls="view-ask">Ask me <span class="tab-count tab-count-ask" id="ask-open-count" hidden></span></button>
+      </nav>
       <div class="topbar-actions">
-        <span class="github-state" id="github-state">Read only</span>
-        <button class="btn" type="button" id="github-connect">Connect GitHub</button>
+        <input type="search" id="people-search" class="top-search" placeholder="Search people and companies" autocomplete="off" aria-label="Search people and companies">
+        <button class="btn btn-small" type="button" id="github-connect">Connect GitHub</button>
       </div>
     </div>
   </header>
@@ -28,33 +32,52 @@
   <main class="wrap">
     <div id="error" class="error" role="alert" hidden></div>
 
-    <nav class="tabs" role="tablist" aria-label="Sections">
-      <button class="tab" type="button" role="tab" id="tab-recruiting" data-tab="recruiting" aria-selected="true" aria-controls="view-recruiting">Recruiting</button>
-      <button class="tab" type="button" role="tab" id="tab-other" data-tab="other" aria-selected="false" aria-controls="view-other">Other todos <span class="tab-count" id="other-open-count" hidden></span></button>
-      <button class="tab" type="button" role="tab" id="tab-ask" data-tab="ask" aria-selected="false" aria-controls="view-ask">Ask me <span class="tab-count tab-count-ask" id="ask-open-count" hidden></span></button>
-    </nav>
+    <div id="view-companies" class="view" role="tabpanel" aria-labelledby="tab-companies">
+      <div class="filters" role="tablist" aria-label="Show" id="company-filters">
+        <button type="button" class="seg" role="tab" data-filter="active" aria-selected="true">All active <span class="seg-count" data-fcount="active">0</span></button>
+        <button type="button" class="seg" role="tab" data-filter="reply" aria-selected="false">To reply <span class="seg-count" data-fcount="reply">0</span></button>
+        <button type="button" class="seg" role="tab" data-filter="follow" aria-selected="false">Follow-up due <span class="seg-count" data-fcount="follow">0</span></button>
+        <button type="button" class="seg" role="tab" data-filter="calls" aria-selected="false">Calls <span class="seg-count" data-fcount="calls">0</span></button>
+        <button type="button" class="seg seg-quiet" role="tab" data-filter="closed" aria-selected="false">Closed <span class="seg-count" data-fcount="closed">0</span></button>
+      </div>
+      <div class="companies" id="companies"></div>
+      <p id="companies-empty" class="empty" hidden>No one matches.</p>
+    </div>
 
-    <div id="view-recruiting" class="view" role="tabpanel" aria-labelledby="tab-recruiting">
-
-    <section class="tiles" aria-label="Summary">
-      <button class="tile" type="button" data-tile="open" title="Show open todos">
-        <span class="tile-value" id="tile-open">0</span>
-        <span class="tile-label">Open todos</span>
-      </button>
-      <button class="tile tile-high" type="button" data-tile="high" title="Show open high priority todos">
-        <span class="tile-value" id="tile-high">0</span>
-        <span class="tile-label">High priority</span>
-      </button>
-      <button class="tile tile-follow" type="button" data-tile="follow" title="Show contacts that need a follow-up">
-        <span class="tile-value" id="tile-follow">0</span>
-        <span class="tile-label">Follow-ups needed</span>
-      </button>
-      <button class="tile tile-await" type="button" data-tile="awaiting" title="Show contacts waiting on my reply">
-        <span class="tile-value" id="tile-awaiting">0</span>
-        <span class="tile-label">Awaiting my reply</span>
-      </button>
+    <div id="view-people" class="view" role="tabpanel" aria-labelledby="tab-people" hidden>
+    <section class="panel" id="people-panel" aria-labelledby="people-heading">
+      <div class="panel-head">
+        <h2 id="people-heading">People <span class="count" id="people-count"></span></h2>
+        <div class="controls">
+          <button type="button" class="chip chip-filter" id="people-stage-chip" hidden></button>
+        </div>
+      </div>
+      <div class="segments" role="tablist" aria-label="People groups" id="people-groups">
+        <button type="button" class="seg" role="tab" data-group="needs_reply" aria-selected="true">Needs my reply <span class="seg-count" data-count="needs_reply">0</span></button>
+        <button type="button" class="seg" role="tab" data-group="no_reply" aria-selected="false">No reply yet <span class="seg-count" data-count="no_reply">0</span></button>
+        <button type="button" class="seg" role="tab" data-group="in_conversation" aria-selected="false">In conversation <span class="seg-count" data-count="in_conversation">0</span></button>
+        <button type="button" class="seg seg-quiet" role="tab" data-group="closed" aria-selected="false">Closed <span class="seg-count" data-count="closed">0</span></button>
+        <button type="button" class="seg seg-quiet" role="tab" data-group="all" aria-selected="false">All <span class="seg-count" data-count="all">0</span></button>
+      </div>
+      <p class="panel-note" id="people-group-note"></p>
+      <div class="table-wrap">
+        <table id="people-table">
+          <thead>
+            <tr>
+              <th scope="col">Person</th>
+              <th scope="col">Status</th>
+              <th scope="col">Next action</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="people-body"></tbody>
+        </table>
+      </div>
+      <p id="people-empty" class="empty" hidden>No contacts match these filters.</p>
     </section>
+    </div>
 
+    <div id="view-todos" class="view" role="tabpanel" aria-labelledby="tab-todos" hidden>
     <section class="panel" id="todos-panel" aria-labelledby="todos-heading">
       <div class="panel-head">
         <h2 id="todos-heading">Todos <span class="count" id="todo-count"></span></h2>
@@ -109,40 +132,6 @@
       <p class="panel-note" id="todo-hidden-note" hidden></p>
       <ul id="todo-list" class="todo-list" data-kind="recruiting"></ul>
       <p id="todo-empty" class="empty" hidden>No todos match these filters.</p>
-    </section>
-
-    <section class="panel" id="people-panel" aria-labelledby="people-heading">
-      <div class="panel-head">
-        <h2 id="people-heading">People <span class="count" id="people-count"></span></h2>
-        <div class="controls">
-          <button type="button" class="chip chip-filter" id="people-stage-chip" hidden></button>
-          <label class="search">Search
-            <input type="search" id="people-search" placeholder="name, company, role, notes" autocomplete="off">
-          </label>
-        </div>
-      </div>
-      <div class="segments" role="tablist" aria-label="People groups" id="people-groups">
-        <button type="button" class="seg" role="tab" data-group="needs_reply" aria-selected="true">Needs my reply <span class="seg-count" data-count="needs_reply">0</span></button>
-        <button type="button" class="seg" role="tab" data-group="no_reply" aria-selected="false">No reply yet <span class="seg-count" data-count="no_reply">0</span></button>
-        <button type="button" class="seg" role="tab" data-group="in_conversation" aria-selected="false">In conversation <span class="seg-count" data-count="in_conversation">0</span></button>
-        <button type="button" class="seg seg-quiet" role="tab" data-group="closed" aria-selected="false">Closed <span class="seg-count" data-count="closed">0</span></button>
-        <button type="button" class="seg seg-quiet" role="tab" data-group="all" aria-selected="false">All <span class="seg-count" data-count="all">0</span></button>
-      </div>
-      <p class="panel-note" id="people-group-note"></p>
-      <div class="table-wrap">
-        <table id="people-table">
-          <thead>
-            <tr>
-              <th scope="col">Person</th>
-              <th scope="col">Status</th>
-              <th scope="col">Next action</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody id="people-body"></tbody>
-        </table>
-      </div>
-      <p id="people-empty" class="empty" hidden>No contacts match these filters.</p>
     </section>
     </div>
 
@@ -250,8 +239,13 @@
   </main>
 
   <footer class="wrap foot">
-    <p>Every change here is a commit to the private data repo.</p>
+    <p><span id="meta">Loading data...</span> <span class="foot-sep">&middot;</span> <span id="github-state">Read only</span></p>
   </footer>
+
+  <aside id="drawer" class="drawer" hidden>
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <div class="drawer-panel" id="drawer-panel" role="dialog" aria-label="Person"></div>
+  </aside>
 
   <dialog id="github-dialog" class="dialog" aria-labelledby="github-dialog-title">
     <form id="github-form" novalidate>
@@ -279,6 +273,6 @@
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="assets/app.js?v=202612231800"></script>
+  <script src="assets/app.js?v=202612240900"></script>
 </body>
 </html>

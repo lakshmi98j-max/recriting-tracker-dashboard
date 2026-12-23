@@ -17,12 +17,14 @@ A job search is dozens of email threads at once: recruiters, coffee chats, refer
 
 ## What the dashboard does
 
-- Three tabs. Ask me lists the emails the agent could not place, with three one-click answers the next run acts on. Recruiting holds everything below. Other todos is a separate list of what the agent finds in the rest of my mail: bills, school deadlines, forms, appointments, each linked to its email, with its own tiles, category filter and the same buttons. Recruiting mail never lands there.
-- Four tiles: open todos, high priority, follow-ups needed, awaiting my reply. Each one filters the lists below.
-- A todo list with status and priority filters. Todos the agent linked to a person are hidden by default, since they repeat that person's next action below; a Show all switch brings them back. Mark done and Reopen commit the change straight to the data repo. Later moves a todo's due date with one click (tomorrow, 3 days, next Monday, a week, or any date).
+- Five sections in one top bar: Companies, People, Todos, Other todos and Ask me, with one search box for people and companies.
+- Companies, the first screen: one card per company with its people inside, each with a stage dot, days since last touch and the next action. Companies where I owe a reply come first, then calls, then follow-ups. Filters for all active, to reply, follow-up due, calls and closed.
+- Todos: a list with status and priority filters. Todos the agent linked to a person are hidden by default, since they repeat that person's next action; a Show all switch brings them back. Mark done and Reopen commit the change straight to the data repo. Later moves a todo's due date with one click (tomorrow, 3 days, next Monday, a week, or any date).
 - Add todo, for things that did not come from an email. These are marked as mine; the agent reads them and may remind me about them but never changes or closes them.
-- A people table, one group at a time: Needs my reply (their message is the latest), No reply yet (I wrote, they never answered, oldest first) and In conversation (both sides have written, the next move is theirs, calls included), plus Closed and All. Each row: stage, last touch, next action, and a link that opens the exact Gmail thread. Search within a group.
-- A details row per person: the last message in the thread, a draft reply I can copy into Gmail, a "respond on" date that snoozes the person, and my own notes.
+- People: the same contacts as a table, one group at a time: Needs my reply (their message is the latest), No reply yet (I wrote, they never answered, oldest first) and In conversation (both sides have written, the next move is theirs, calls included), plus Closed and All. Each row: stage, last touch, next action, and a link that opens the exact Gmail thread.
+- A side panel per person, opened by clicking them anywhere: the next action, the last message in the thread, a draft reply I can copy into Gmail, a "respond on" date that snoozes the person, and my own notes.
+- Other todos: a separate list of what the agent finds in the rest of my mail: bills, school deadlines, forms, appointments, each linked to its email, with its own tiles, category filter and the same buttons. Recruiting mail never lands there.
+- Ask me: the emails the agent could not place, with three one-click answers the next run acts on.
 - Request rewrite under any draft: one-click phrases plus a box for context the thread does not have. It is saved on the contact as an owner-only field; on its next run the agent re-reads the whole thread, rewrites the draft with my instructions, and clears the request.
 - Close and Reopen people. Nothing is ever deleted.
 - Plain HTML, CSS and JavaScript. No framework, no build step, no analytics. Dark mode follows the system.
