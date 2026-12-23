@@ -423,8 +423,8 @@
     var laterOpen = !!state.laterOpen[t.id];
     var action = t.status === "open"
       ? '<button type="button" class="btn btn-small btn-quiet" data-action="later" data-id="' + escapeHtml(t.id) + '" aria-expanded="' + laterOpen + '" title="Move the due date">Later</button>' +
-        '<button type="button" class="btn btn-small" data-action="done" data-id="' + escapeHtml(t.id) + '">Mark done</button>'
-      : '<button type="button" class="btn btn-small btn-quiet" data-action="open" data-id="' + escapeHtml(t.id) + '">Reopen</button>';
+        '<button type="button" class="btn btn-small" data-action="done" data-id="' + escapeHtml(t.id) + '" title="Mark done" aria-label="Mark done">Mark done</button>'
+      : '<button type="button" class="btn btn-small btn-quiet" data-action="open" data-id="' + escapeHtml(t.id) + '" title="Done. Click to reopen" aria-label="Reopen">Reopen</button>';
     var later = "";
     if (t.status === "open" && laterOpen) {
       later = '<form class="later-row" data-form="todo-due" data-id="' + escapeHtml(t.id) + '">' +
@@ -644,7 +644,11 @@
     }
     blocks.push(draftHtml(c));
     blocks.push(planHtml(c));
-    return '<tr class="details-row"><td colspan="6"><div class="details">' + blocks.join("") + "</div></td></tr>";
+    var head = c.email
+      ? '<div class="details-head"><a class="link" href="mailto:' + escapeHtml(c.email) + '">' + escapeHtml(c.email) + "</a>" +
+        (c.last_touch ? " \u00b7 last touch " + escapeHtml(formatDate(c.last_touch)) : "") + "</div>"
+      : "";
+    return '<tr class="details-row"><td colspan="4"><div class="details-wrap">' + head + '<div class="details">' + blocks.join("") + "</div></div></td></tr>";
   }
 
   function personHtml(c) {
@@ -659,15 +663,14 @@
     var stageButton = c.stage === "closed"
       ? '<button type="button" class="btn btn-small btn-quiet" data-action="reopen-contact" data-id="' + escapeHtml(c.id) + '">Reopen</button>'
       : '<button type="button" class="btn btn-small btn-quiet" data-action="close-contact" data-id="' + escapeHtml(c.id) + '" title="Mark this person closed; only you can do that">Close</button>';
+    var who = [c.company, c.role].filter(Boolean).join(" \u00b7 ");
+    var touch = since === null ? "No contact yet" : sinceText + by;
     return (
       "<tr" + (isSample(c) ? ' class="sample"' : "") + ' data-id="' + escapeHtml(c.id) + '">' +
-      '<td><div class="primary" title="' + escapeHtml(c.name) + '">' + escapeHtml(c.name) + sampleTag(c) + "</div>" +
-      (c.email ? '<div class="secondary" title="' + escapeHtml(c.email) + '">' + escapeHtml(c.email) + "</div>" : "") + "</td>" +
-      '<td><div class="primary" title="' + escapeHtml(c.company) + '">' + escapeHtml(c.company) + "</div>" +
-      (c.role ? '<div class="secondary" title="' + escapeHtml(c.role) + '">' + escapeHtml(c.role) + "</div>" : "") + "</td>" +
-      '<td><span class="pill stage-' + escapeHtml(c.stage) + '">' + escapeHtml(STAGE_LABELS[c.stage] || c.stage) + "</span></td>" +
-      '<td><div class="primary">' + escapeHtml(sinceText) + "</div>" +
-      (c.last_touch ? '<div class="secondary">' + escapeHtml(formatDate(c.last_touch) + by) + "</div>" : "") + "</td>" +
+      '<td><div class="primary" title="' + escapeHtml(c.name + (c.email ? " <" + c.email + ">" : "")) + '">' + escapeHtml(c.name) + sampleTag(c) + "</div>" +
+      (who ? '<div class="secondary" title="' + escapeHtml(who) + '">' + escapeHtml(who) + "</div>" : "") + "</td>" +
+      '<td><span class="pill stage-' + escapeHtml(c.stage) + '">' + escapeHtml(STAGE_LABELS[c.stage] || c.stage) + "</span>" +
+      '<div class="secondary">' + escapeHtml(touch) + "</div></td>" +
       '<td><div class="primary"' + (c.next_action ? ' title="' + escapeHtml(c.next_action) + '"' : "") + ">" + (c.next_action ? escapeHtml(c.next_action) : '<span class="muted">No next action</span>') + "</div>" +
       (isSnoozed(c)
         ? '<div class="secondary due later">respond on ' + escapeHtml(formatDate(c.respond_on)) + "</div>"
