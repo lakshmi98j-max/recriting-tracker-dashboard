@@ -1316,6 +1316,96 @@ details.rewrite[open] > summary {
 }
 
 /* ------------------------------------------------------------------ */
+/* Company mail: mailboxes, kept apart from people                     */
+/* ------------------------------------------------------------------ */
+
+.link-btn {
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.mail-tag {
+  white-space: nowrap;
+}
+
+.mail-panel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.mail-panel[hidden] {
+  display: none;
+}
+
+.mail-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 18px 24px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.mail-summary::-webkit-details-marker {
+  display: none;
+}
+
+.mail-summary::after {
+  content: "Show";
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.mail-panel[open] .mail-summary::after {
+  content: "Hide";
+}
+
+.mail-title {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+.mail-hint {
+  flex: 1 1 320px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.mail-row {
+  align-items: center;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.mail-row.is-closed {
+  opacity: 0.55;
+}
+
+.mail-row .co-line {
+  align-items: center;
+}
+
+.logo-small {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+
+/* ------------------------------------------------------------------ */
 /* One person: a panel from the right                                  */
 /* ------------------------------------------------------------------ */
 
@@ -1689,6 +1779,19 @@ a.btn:hover {
 
   .companies {
     columns: 1;
+  }
+
+  .mail-row .mail-tag {
+    display: none;
+  }
+
+  .mail-summary {
+    padding: 16px 18px;
+  }
+
+  .mail-row {
+    padding-left: 18px;
+    padding-right: 18px;
   }
 
   .drawer-panel {

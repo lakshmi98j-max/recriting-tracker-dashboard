@@ -9,7 +9,7 @@
   <meta name="tracker-repo" content="lakshmi98j-max/recriting-tracker-2">
   <meta name="tracker-branch" content="main">
   <title>Recruiting Tracker</title>
-  <link rel="stylesheet" href="assets/style.css?v=202612240900">
+  <link rel="stylesheet" href="assets/style.css?v=202612241500">
 </head>
 <body>
   <header class="topbar">
@@ -133,6 +133,14 @@
       <ul id="todo-list" class="todo-list" data-kind="recruiting"></ul>
       <p id="todo-empty" class="empty" hidden>No todos match these filters.</p>
     </section>
+
+    <details class="panel mail-panel" id="mail-panel" hidden>
+      <summary class="mail-summary">
+        <span class="mail-title">Company mail <span class="count" id="mail-count"></span></span>
+        <span class="mail-hint">Recruiting inboxes and automated senders. They are not people, so they stay out of People. Anything to do about them is a todo above.</span>
+      </summary>
+      <div id="mail-list" class="mail-list"></div>
+    </details>
     </div>
 
     <div id="view-other" class="view" role="tabpanel" aria-labelledby="tab-other" hidden>
@@ -273,6 +281,6 @@
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="assets/app.js?v=202612240900"></script>
+  <script src="assets/app.js?v=202612241500"></script>
 </body>
 </html>

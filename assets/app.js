@@ -166,6 +166,17 @@
 
   // A contact the owner has decided to answer on a later date: nothing is
   // owed until then, so tiles and summaries leave them out.
+  // A company mailbox (a shared recruiting inbox, a no-reply sender, an
+  // applicant tracking system) is tracked but is not a person: it is kept out
+  // of Companies and People and reaches the owner through its todos.
+  function isMailbox(contact) {
+    return !!contact && contact.kind === "mailbox";
+  }
+
+  function people() {
+    return state.contacts.filter(function (c) { return !isMailbox(c); });
+  }
+
   function isSnoozed(contact) {
     var n = daysFromToday(contact.respond_on);
     return n !== null && n > 0;
@@ -370,7 +381,7 @@
 
   function renderMeta() {
     var parts = [];
-    var active = state.contacts.filter(function (c) { return c.stage !== "closed"; }).length;
+    var active = people().filter(function (c) { return c.stage !== "closed"; }).length;
     parts.push(plural(active, "active person").replace("persons", "people"));
     var openQuestions = state.questions.filter(function (q) { return questionState(q) === "open"; }).length;
     if (openQuestions) parts.push(plural(openQuestions, "question") + " waiting");
@@ -414,7 +425,8 @@
     if (isOther && t.category) bits.push('<span class="pill cat">' + escapeHtml(CATEGORY_LABELS[t.category] || t.category) + "</span>");
     if (isOther && t.sender) bits.push("<span>" + escapeHtml(t.sender) + "</span>");
     if (!isOther && t.company) bits.push("<span>" + escapeHtml(t.company) + "</span>");
-    if (contact) bits.push("<span>" + escapeHtml(contact.name) + "</span>");
+    if (contact) bits.push('<button type="button" class="link-btn" data-action="open-person" data-id="' + escapeHtml(contact.id) + '" title="Open the thread, the last message and notes">' + escapeHtml(contact.name) + "</button>");
+    if (isMailbox(contact)) bits.push('<span class="own-tag mail-tag" title="A company mailbox, not a person">company mail</span>');
     if (t.source_thread_url) bits.push(link(t.source_thread_url, "Gmail thread"));
     if (t.source === "dashboard") bits.push('<span class="own-tag" title="Added by you on this page; the agent never changes it">mine</span>');
     var laterOpen = !!state.laterOpen[t.id];
@@ -453,7 +465,7 @@
   // the People panel. Hidden here unless Show all is on. The owner's own
   // todos always show: nothing else on the page carries them.
   function isLinkedAgentTodo(t) {
-    return !!t.contact_id && t.source !== "dashboard";
+    return !!t.contact_id && t.source !== "dashboard" && !isMailbox(state.contactsById[t.contact_id]);
   }
 
   function renderTodos() {
@@ -472,6 +484,31 @@
     el.todoHiddenNote.textContent = plural(hidden, "todo") + " linked to people " + (hidden === 1 ? "is" : "are") + " hidden. Each one shows as that person's next action. Switch on Show all to see them here.";
     el.todoList.innerHTML = rows.map(function (t) { return todoHtml(t, KINDS.recruiting); }).join("");
     el.todoEmpty.hidden = rows.length > 0;
+    renderCompanyMail();
+  }
+
+  // Company mailboxes, for reference: who they are and what they last sent.
+  // What needs doing about them is in the todo list above.
+  function renderCompanyMail() {
+    var boxes = state.contacts.filter(isMailbox).sort(function (a, b) {
+      var ac = a.stage === "closed" ? 1 : 0, bc = b.stage === "closed" ? 1 : 0;
+      if (ac !== bc) return ac - bc;
+      return String(b.last_touch || "").localeCompare(String(a.last_touch || ""));
+    });
+    el.mailPanel.hidden = boxes.length === 0;
+    el.mailCount.textContent = boxes.length;
+    el.mailList.innerHTML = boxes.map(function (c) {
+      var openTodos = state.todos.filter(function (t) { return t.contact_id === c.id && t.status === "open"; }).length;
+      var line = c.stage === "closed" ? "Closed" : (c.next_action || (c.last_message && c.last_message.excerpt) || STAGE_LABELS[c.stage] || c.stage);
+      return '<button type="button" class="co-person mail-row' + (c.stage === "closed" ? " is-closed" : "") + '" data-action="open-person" data-id="' + escapeHtml(c.id) + '">' +
+        '<span class="logo logo-small" aria-hidden="true">' + escapeHtml(String(c.company || c.name).charAt(0).toUpperCase()) + "</span>" +
+        '<span class="co-main">' +
+        '<span class="co-line"><span class="co-name">' + escapeHtml(c.name) + "</span>" +
+        (openTodos ? '<span class="own-tag mail-tag">' + plural(openTodos, "open todo") + "</span>" : "") +
+        '<span class="co-ago">' + escapeHtml(touchText(c).replace(/ by (me|them)$/, "")) + "</span></span>" +
+        '<span class="co-next">' + escapeHtml(line) + "</span>" +
+        "</span></button>";
+    }).join("");
   }
 
   // Due within the next 7 days, today included.
@@ -647,7 +684,10 @@
     var nextDate = c.next_action_date ? relativeDue(c.next_action_date, "date") : null;
     var stageButton = c.stage === "closed"
       ? '<button type="button" class="btn btn-small" data-action="reopen-contact" data-id="' + escapeHtml(c.id) + '">Reopen</button>'
-      : '<button type="button" class="btn btn-small btn-quiet btn-muted" data-action="close-contact" data-id="' + escapeHtml(c.id) + '" title="Mark this person closed; only you can do that">Close person</button>';
+      : '<button type="button" class="btn btn-small btn-quiet btn-muted" data-action="close-contact" data-id="' + escapeHtml(c.id) + '" title="Mark this closed; only you can do that">' + (isMailbox(c) ? "Close" : "Close person") + "</button>";
+    var kindButton = isMailbox(c)
+      ? '<button type="button" class="btn btn-small btn-quiet btn-muted" data-action="set-kind" data-kind="person" data-id="' + escapeHtml(c.id) + '" title="Move this to People">This is a person</button>'
+      : '<button type="button" class="btn btn-small btn-quiet btn-muted" data-action="set-kind" data-kind="mailbox" data-id="' + escapeHtml(c.id) + '" title="A company mailbox or automated sender: move it out of People, into Todos">Not a person</button>';
     var html = '<div class="drawer-head">' +
       '<span class="av av-large">' + escapeHtml(initials(c.name)) + "</span>" +
       '<div class="drawer-who"><h2 title="' + escapeHtml(c.name) + '">' + escapeHtml(c.name) + sampleTag(c) + "</h2>" +
@@ -655,9 +695,10 @@
       '<button type="button" class="drawer-close" data-action="close-drawer" aria-label="Close panel" title="Close">\u00d7</button>' +
       "</div>" +
       '<div class="drawer-meta"><span class="pill stage-' + escapeHtml(c.stage) + '">' + escapeHtml(STAGE_LABELS[c.stage] || c.stage) + "</span>" +
+      (isMailbox(c) ? '<span class="own-tag mail-tag">company mail</span>' : "") +
       "<span>" + escapeHtml(touchText(c)) + "</span>" +
       (c.email ? '<a class="link" href="mailto:' + escapeHtml(c.email) + '">' + escapeHtml(c.email) + "</a>" : "") + "</div>" +
-      '<div class="drawer-actions">' + (c.thread_url ? '<a class="btn btn-small" href="' + escapeHtml(c.thread_url) + '" target="_blank" rel="noopener">Open thread</a>' : "") + stageButton + "</div>";
+      '<div class="drawer-actions">' + (c.thread_url ? '<a class="btn btn-small" href="' + escapeHtml(c.thread_url) + '" target="_blank" rel="noopener">Open thread</a>' : "") + stageButton + kindButton + "</div>";
     html += '<div class="details-block details-next"><div class="details-title">Next</div>' +
       '<div class="next-text">' + (c.next_action ? escapeHtml(c.next_action) : '<span class="muted">No next action</span>') + "</div>" +
       (isSnoozed(c)
@@ -728,15 +769,16 @@
   function renderCompanies() {
     var filter = COMPANY_FILTERS[state.companyFilter] ? state.companyFilter : "active";
     var q = el.peopleSearch.value.trim().toLowerCase();
+    var everyone = people();
     el.companyFilters.forEach(function (button) {
       var name = button.getAttribute("data-filter");
       button.setAttribute("aria-selected", String(name === filter));
       var count = button.querySelector(".seg-count");
-      if (count) count.textContent = state.contacts.filter(COMPANY_FILTERS[name]).length;
+      if (count) count.textContent = everyone.filter(COMPANY_FILTERS[name]).length;
     });
     var groups = {};
     var order = [];
-    state.contacts.forEach(function (c) {
+    everyone.forEach(function (c) {
       if (!COMPANY_FILTERS[filter](c) || !matchesSearch(c, q)) return;
       var name = c.company || "No company";
       if (!groups[name]) { groups[name] = []; order.push(name); }
@@ -811,8 +853,9 @@
   }
 
   function renderPeople() {
-    var counts = { needs_reply: 0, no_reply: 0, in_conversation: 0, closed: 0, all: state.contacts.length };
-    state.contacts.forEach(function (c) { counts[groupOf(c)]++; });
+    var everyone = people();
+    var counts = { needs_reply: 0, no_reply: 0, in_conversation: 0, closed: 0, all: everyone.length };
+    everyone.forEach(function (c) { counts[groupOf(c)]++; });
     if (!state.peopleGroup) {
       // First render: open the group that has something to do in it.
       state.peopleGroup = counts.needs_reply ? "needs_reply" : counts.no_reply ? "no_reply" : counts.in_conversation ? "in_conversation" : "needs_reply";
@@ -829,12 +872,12 @@
     el.peopleStageChip.hidden = !stageFilter;
     if (stageFilter) el.peopleStageChip.textContent = "Stage: " + (STAGE_LABELS[stageFilter] || stageFilter) + "  \u00d7";
     var q = el.peopleSearch.value.trim().toLowerCase();
-    var rows = state.contacts.filter(function (c) {
+    var rows = everyone.filter(function (c) {
       if (group !== "all" && groupOf(c) !== group) return false;
       if (stageFilter && c.stage !== stageFilter) return false;
       return matchesSearch(c, q);
     }).sort(groupSort(group));
-    el.peopleCount.textContent = rows.length + " of " + state.contacts.length;
+    el.peopleCount.textContent = rows.length + " of " + everyone.length;
     el.peopleBody.innerHTML = rows.map(personHtml).join("");
     el.peopleEmpty.hidden = rows.length > 0;
   }
@@ -1110,7 +1153,7 @@
   function copyContactFields(id, saved) {
     var local = state.contactsById[id];
     if (!local) return;
-    ["stage", "next_action", "next_action_date", "draft_reply", "draft_request", "history", "respond_on", "owner_notes", "first_reply", "updated_at"].forEach(function (key) {
+    ["stage", "next_action", "next_action_date", "draft_reply", "draft_request", "history", "respond_on", "owner_notes", "first_reply", "kind", "updated_at"].forEach(function (key) {
       if (key in saved) local[key] = saved[key];
     });
   }
@@ -1224,6 +1267,56 @@
       });
       render();
       toast((closing ? "Closed " : "Reopened ") + id + " and saved to GitHub." + (changedTodos && changedTodos.length ? " " + plural(changedTodos.length, "open todo") + " marked done with it." : ""));
+    }).catch(function (err) {
+      setBusy(button, false);
+      toast(err && err.message ? err.message : String(err), true);
+    });
+  }
+
+  // Person or company mailbox: the owner's call. Moving someone to company
+  // mail takes them out of People; if they are waiting on the owner and have
+  // no open todo, one is added so the mail does not drop out of sight.
+  function setContactKind(id, kind, button) {
+    if (kind !== "mailbox" && kind !== "person") return;
+    if (!requireToken(function () { setContactKind(id, kind, null); })) return;
+    setBusy(button, true);
+    var toMailbox = kind === "mailbox";
+    var added = null;
+    saveRecord(CONTACTS_URL, "contacts", id, function (contact, today) {
+      if (!Array.isArray(contact.history)) contact.history = [];
+      contact.kind = kind;
+      contact.history.push({ date: today, event: toMailbox ? "Marked as a company mailbox by the owner (dashboard)" : "Marked as a person by the owner (dashboard)" });
+    }, "update: " + id + (toMailbox ? " marked company mail" : " marked a person") + " (dashboard)").then(function (saved) {
+      copyContactFields(id, saved);
+      state.contactsUpdated = saved.updated_at;
+      state.live = true;
+      var contact = state.contactsById[id];
+      if (!toMailbox || !contact || !isAwaitingMyReply(contact)) return [];
+      return saveFile(TODOS_URL, "todos", function (list, today) {
+        if (list.some(function (t) { return t.contact_id === id && t.status === "open"; })) return [];
+        added = {
+          id: newTodoId(list, KINDS.recruiting.prefix),
+          title: "Review the latest mail from " + contact.name,
+          priority: "low",
+          status: "open",
+          due: null,
+          contact_id: id,
+          company: contact.company || null,
+          source_thread_url: contact.thread_url || null,
+          created: today,
+          completed: null,
+          notes: "Company mail, not a person. Mark this done once you have seen it.",
+          updated_at: today
+        };
+        list.push(added);
+        return [added];
+      }, function (changed) { return "update: " + (changed[0] ? changed[0].id : "todos") + " added for " + id + " (dashboard)"; });
+    }).then(function (changed) {
+      if (changed && changed[0]) { state.todos.push(changed[0]); state.todosUpdated = changed[0].updated_at; }
+      render();
+      toast(toMailbox
+        ? "Moved to company mail." + (changed && changed[0] ? " Todo " + changed[0].id + " added so it stays in view." : " Its todos show on the Todos tab.")
+        : "Moved to People.");
     }).catch(function (err) {
       setBusy(button, false);
       toast(err && err.message ? err.message : String(err), true);
@@ -1478,7 +1571,9 @@
     var kind = kindOfList(event.currentTarget);
     var id = button.getAttribute("data-id");
     var action = button.getAttribute("data-action");
-    if (action === "later") {
+    if (action === "open-person") {
+      openPerson(id);
+    } else if (action === "later") {
       if (state.laterOpen[id]) delete state.laterOpen[id];
       else state.laterOpen[id] = true;
       if (kind.name === "other") renderOther(); else renderTodos();
@@ -1537,6 +1632,8 @@
       var text = button.getAttribute("data-text") || "";
       area.value = (area.value.trim() ? area.value.replace(/\s+$/, "") + " " : "") + text;
       area.focus();
+    } else if (action === "set-kind") {
+      setContactKind(id, button.getAttribute("data-kind"), button);
     } else if (action === "open-person") {
       openPerson(id);
     } else if (action === "close-drawer") {
@@ -1657,6 +1754,7 @@
       });
     });
     el.companies.addEventListener("click", onCompaniesClick);
+    el.mailList.addEventListener("click", onCompaniesClick);
     el.drawerPanel.addEventListener("click", onPeopleClick);
     el.drawerPanel.addEventListener("submit", onPeopleSubmit);
     el.drawerBackdrop.addEventListener("click", closeDrawer);
@@ -1740,6 +1838,9 @@
     el.views = {};
     TABS.forEach(function (tab) { el.views[tab] = byId("view-" + tab); });
     el.todosOpenCount = byId("todos-open-count");
+    el.mailPanel = byId("mail-panel");
+    el.mailList = byId("mail-list");
+    el.mailCount = byId("mail-count");
     el.companies = byId("companies");
     el.companiesEmpty = byId("companies-empty");
     el.companyFilters = Array.prototype.slice.call(document.querySelectorAll("#company-filters [data-filter]"));
